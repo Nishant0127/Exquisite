@@ -67,6 +67,19 @@ assert(booked.response.ok, `booking failed: ${booked.text}`);
 assert(booked.json.status === "booked", "status should be booked");
 assert(booked.json.slot_iso === firstSlot, "booked slot mismatch");
 
+const firstRoom = await request(`/api/admin/bookings/${token}/room`, {
+  method: "POST",
+  headers: {
+    authorization: `Bearer ${secret}`,
+    "content-type": "application/json",
+  },
+  body: JSON.stringify({
+    room_url: "https://example.test/first-room",
+    slot_iso: firstSlot,
+  }),
+});
+assert(firstRoom.response.ok, `first room update failed: ${firstRoom.text}`);
+
 const secondSlot = invitation.json.slots.find((slot) => slot.iso !== firstSlot)?.iso;
 assert(secondSlot, "need a second slot to reschedule");
 const rescheduled = await request(`/api/booking/${token}`, {
@@ -89,6 +102,21 @@ assert(row.slot_iso === secondSlot, "admin slot mismatch");
 assert(row.email === email, "admin email mismatch");
 assert(row.consent_given_at, "consent_given_at missing");
 assert(row.booked_at, "booked_at missing");
+assert(row.join_url === `https://exquisite-interview.apps.grok.bot/join/${token}`, "join_url missing");
+assert(row.room_url == null, "reschedule should clear room_url");
+assert(row.room_slot_iso == null, "reschedule should clear room_slot_iso");
+
+const joinPage = await request(`/join/${token}`);
+assert(joinPage.response.ok, "join page failed to load");
+assert(typeof joinPage.text === "string" && joinPage.text.includes("ExQuisite Living"), "join page missing brand");
+
+const joinWaiting = await request(`/api/join/${token}/status`);
+assert(joinWaiting.response.ok, "join status failed");
+assert(joinWaiting.json.first_name === firstName, "join first name mismatch");
+assert(joinWaiting.json.slot_iso === secondSlot, "join slot mismatch");
+assert(joinWaiting.json.ready === false, "join should wait until a room is recorded");
+assert(joinWaiting.json.room_url == null, "join status leaked a room before it was ready");
+assert(!("email" in joinWaiting.json), "candidate email leaked to public join API");
 
 const room = await request(`/api/admin/bookings/${token}/room`, {
   method: "POST",
@@ -97,13 +125,27 @@ const room = await request(`/api/admin/bookings/${token}/room`, {
     "content-type": "application/json",
   },
   body: JSON.stringify({
-    interview_url: "https://example.test/interview",
-    tavus_conversation_id: "conv_e2e_sample",
-    room_sent: true,
+    room_url: "https://example.test/interview",
+    slot_iso: secondSlot,
   }),
 });
 assert(room.response.ok, `room update failed: ${room.text}`);
-assert(room.json.booking.room_sent === true, "room_sent not recorded");
+assert(room.json.ok === true, "room update should return ok");
+assert(room.json.token === token, "room update token mismatch");
+assert(room.json.room_url === "https://example.test/interview", "room_url not recorded");
+assert(room.json.room_slot_iso === secondSlot, "room_slot_iso not recorded");
+
+const joinReady = await request(`/api/join/${token}/status`);
+assert(joinReady.response.ok, "ready join status failed");
+assert(joinReady.json.ready === true, "join should be ready after room is recorded");
+assert(joinReady.json.room_url === "https://example.test/interview", "ready join room_url mismatch");
+
+const listedAfterRoom = await request("/api/admin/bookings", {
+  headers: { authorization: `Bearer ${secret}` },
+});
+const rowAfterRoom = listedAfterRoom.json.bookings.find((item) => item.token === token);
+assert(rowAfterRoom?.room_url === "https://example.test/interview", "admin list missing room_url");
+assert(rowAfterRoom?.room_slot_iso === secondSlot, "admin list missing room_slot_iso");
 
 const status = await request(`/api/admin/bookings/${token}/status`, {
   method: "POST",

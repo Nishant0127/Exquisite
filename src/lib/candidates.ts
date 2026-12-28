@@ -1,4 +1,5 @@
 import { sql } from "./db";
+import { joinUrlFor, normalizeIso } from "./join";
 import { isBookableSlot, listBookableSlots, type SlotOption } from "./slots";
 
 export const STATUSES = ["invited", "booked", "rescheduled", "completed", "declined"] as const;
@@ -16,6 +17,8 @@ export type CandidateRow = {
   room_sent: boolean;
   interview_url: string | null;
   tavus_conversation_id: string | null;
+  room_url: string | null;
+  room_slot_iso: string | null;
   created_at: Date | string;
   updated_at: Date | string;
 };
@@ -50,6 +53,9 @@ export function serializeCandidate(row: CandidateRow) {
     room_sent: Boolean(row.room_sent),
     interview_url: row.interview_url,
     tavus_conversation_id: row.tavus_conversation_id,
+    room_url: row.room_url,
+    room_slot_iso: row.room_slot_iso,
+    join_url: joinUrlFor(row.token),
     updated_at: toIso(row.updated_at),
   };
 }
@@ -135,6 +141,14 @@ export async function bookSlot(
          status = $3,
          consent_given_at = now(),
          booked_at = now(),
+         room_url = case
+           when slot_iso is distinct from $2::timestamptz then null
+           else room_url
+         end,
+         room_slot_iso = case
+           when slot_iso is distinct from $2::timestamptz then null
+           else room_slot_iso
+         end,
          updated_at = now()
      where token = $1
        and status not in ('completed', 'declined')
@@ -168,6 +182,27 @@ export async function recordRoom(
      where token = $1
      returning *`,
     [token, interviewUrl, conversationId],
+  );
+  return rows[0] ?? null;
+}
+
+export async function recordJoinRoom(
+  token: string,
+  roomUrl: string,
+  slotIso: string,
+): Promise<CandidateRow | null> {
+  const normalizedSlot = normalizeIso(slotIso);
+  if (!normalizedSlot) return null;
+  const rows = await sql<CandidateRow>(
+    `update candidates
+     set room_url = $2,
+         room_slot_iso = $3,
+         interview_url = $2,
+         room_sent = true,
+         updated_at = now()
+     where token = $1
+     returning *`,
+    [token, roomUrl, normalizedSlot],
   );
   return rows[0] ?? null;
 }
