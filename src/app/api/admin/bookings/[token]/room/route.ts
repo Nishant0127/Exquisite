@@ -1,5 +1,6 @@
 import { requireAdmin } from "@/lib/auth";
-import { findCandidate, isValidToken, recordRoom, serializeCandidate } from "@/lib/candidates";
+import { findCandidate, isValidToken, recordJoinRoom, recordRoom, serializeCandidate } from "@/lib/candidates";
+import { isHttpsRoomUrl, normalizeIso } from "@/lib/join";
 
 export const dynamic = "force-dynamic";
 
@@ -29,10 +30,37 @@ export async function POST(
   try {
     body = await request.json();
   } catch {
-    return Response.json({ error: "Expected interview_url and tavus_conversation_id" }, { status: 400 });
+    return Response.json({ error: "Expected room_url and slot_iso" }, { status: 400 });
   }
   if (!body || typeof body !== "object") {
-    return Response.json({ error: "Expected interview_url and tavus_conversation_id" }, { status: 400 });
+    return Response.json({ error: "Expected room_url and slot_iso" }, { status: 400 });
+  }
+
+  const roomUrl = "room_url" in body && typeof body.room_url === "string" ? body.room_url.trim() : "";
+  const slotIso = "slot_iso" in body && typeof body.slot_iso === "string" ? body.slot_iso.trim() : "";
+
+  if (roomUrl !== "" || slotIso !== "") {
+    const normalizedSlot = normalizeIso(slotIso);
+    if (!isHttpsRoomUrl(roomUrl) || !normalizedSlot) {
+      return Response.json({ error: "Expected an https room_url and a valid slot_iso" }, { status: 400 });
+    }
+
+    const existing = await findCandidate(token);
+    if (!existing) {
+      return Response.json({ error: "Candidate not found" }, { status: 404 });
+    }
+
+    const row = await recordJoinRoom(token, roomUrl, normalizedSlot);
+    if (!row) {
+      return Response.json({ error: "Candidate not found" }, { status: 404 });
+    }
+
+    return Response.json({
+      ok: true,
+      token: row.token,
+      room_url: row.room_url,
+      room_slot_iso: row.room_slot_iso,
+    });
   }
 
   const interviewUrl =
@@ -43,7 +71,7 @@ export async function POST(
       : "";
 
   if (!isSafeHttpUrl(interviewUrl) || conversationId === "" || conversationId.length > 200) {
-    return Response.json({ error: "Expected a valid interview_url and tavus_conversation_id" }, { status: 400 });
+    return Response.json({ error: "Expected room_url and slot_iso" }, { status: 400 });
   }
 
   const existing = await findCandidate(token);

@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { SiteHeader } from "@/components/SiteHeader";
+import { downloadJoinCalendarInvite } from "@/lib/ics";
+import { joinUrlFor } from "@/lib/join";
 
 type SlotOption = {
   iso: string;
@@ -37,6 +39,7 @@ export function BookingFlow({ token }: { token: string }) {
   const [submitting, setSubmitting] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
   const [changing, setChanging] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -120,6 +123,17 @@ export function BookingFlow({ token }: { token: string }) {
 
   const closed = booking?.status === "completed" || booking?.status === "declined";
   const showPicker = booking && !closed && (!confirmed || changing);
+  const joinUrl = joinUrlFor(token);
+
+  async function copyJoinUrl() {
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  }
 
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-lg flex-col px-5 pb-16">
@@ -164,8 +178,42 @@ export function BookingFlow({ token }: { token: string }) {
                 {booking.slot_label}
               </h2>
               <p className="mt-5 leading-relaxed text-charcoal-soft">
-                Your private interview link will arrive by email about 10 minutes before the session.
+                Your personal joining link opens your live room with Maya 10 minutes before your chosen
+                date and time.
               </p>
+              <p className="mt-4 break-all rounded-2xl border border-[var(--line)] bg-ivory px-4 py-3 text-sm text-charcoal">
+                {joinUrl}
+              </p>
+              <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                <button
+                  type="button"
+                  onClick={() => void copyJoinUrl()}
+                  className="w-full rounded-full bg-charcoal px-5 py-3 text-sm tracking-wide text-ivory"
+                >
+                  {copied ? "Copied" : "Copy joining link"}
+                </button>
+                <a
+                  href={`/join/${encodeURIComponent(token)}`}
+                  className="inline-flex w-full items-center justify-center rounded-full border border-gold/50 px-5 py-3 text-sm tracking-wide text-charcoal"
+                >
+                  Open joining page
+                </a>
+              </div>
+              {booking.slot_iso ? (
+                <button
+                  type="button"
+                  onClick={() =>
+                    downloadJoinCalendarInvite({
+                      token,
+                      firstName: booking.first_name,
+                      slotIso: booking.slot_iso as string,
+                    })
+                  }
+                  className="mt-3 w-full rounded-full border border-gold/50 px-5 py-3 text-sm tracking-wide text-charcoal"
+                >
+                  Add to calendar
+                </button>
+              ) : null}
               <p className="mt-4 text-sm leading-relaxed text-charcoal-soft">
                 You may return to this same link at any time to choose a different time.
               </p>
