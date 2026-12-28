@@ -1,0 +1,39 @@
+@import "tailwindcss";
+
+:root {
+  --ivory: #f6f1e7;
+  --ivory-deep: #efe6d6;
+  --charcoal: #2b2926;
+  --charcoal-soft: #5c574f;
+  --gold: #a6854e;
+  --gold-soft: #c4a46a;
+  --line: rgba(43, 41, 38, 0.12);
+  --paper: #fbf8f2;
+}
+
+@theme inline {
+  --color-ivory: var(--ivory);
+  --color-ivory-deep: var(--ivory-deep);
+  --color-charcoal: var(--charcoal);
+  --color-charcoal-soft: var(--charcoal-soft);
+  --color-gold: var(--gold);
+  --color-gold-soft: var(--gold-soft);
+  --color-paper: var(--paper);
+  --font-sans: var(--font-imprima);
+  --font-serif: var(--font-viaoda);
+}
+
+html,
+body {
+  min-height: 100%;
+  background: var(--ivory);
+  color: var(--charcoal);
+}
+
+body {
+  font-family: var(--font-imprima), "Imprima", sans-serif;
+}
+
+.font-serif {
+  font-family: var(--font-viaoda), "Viaoda Libre", serif;
+}
